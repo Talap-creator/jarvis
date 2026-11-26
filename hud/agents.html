@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Agent Ops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #01070f;
+    --panel: rgba(6, 22, 40, 0.66);
+    --line: rgba(56, 189, 248, 0.2);
+    --line-strong: rgba(56, 189, 248, 0.6);
+    --text: #cfe9f7;
+    --bright: #eaf8ff;
+    --muted: #5a809c;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --violet: #a78bfa;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --head: "Rajdhani", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 40%, rgba(12, 74, 122, 0.22), transparent 70%),
+      linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px) 0 0 / 44px 44px,
+      var(--bg);
+    color: var(--text); font: 12px/1.5 var(--mono); overflow: hidden;
+  }
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.016) 0 1px, transparent 1px 3px); }
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr; gap: 14px; padding: 14px 20px 18px; }
+
+  .top { display: grid; grid-template-columns: auto 1fr auto; gap: 24px; align-items: center;
+         border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .mark { width: 30px; height: 30px; border: 1px solid var(--line-strong); display: grid; place-items: center; transform: rotate(45deg); }
+  .brand .mark i { width: 10px; height: 10px; background: var(--ok); box-shadow: 0 0 14px var(--ok); }
+  .brand h1 { margin: 0; font: 700 22px/1 var(--head); letter-spacing: .32em; color: var(--bright); }
+  .brand small { display: block; font: 500 10px/1.7 var(--mono); letter-spacing: .18em; color: var(--muted); }
+  .counts { display: flex; gap: 28px; justify-content: center; }
+  .counts div { text-align: center; }
+  .counts b { display: block; font: 700 30px/1 var(--head); color: var(--bright); }
+  .counts b.on { color: var(--ok); text-shadow: 0 0 14px rgba(52,211,153,.6); }
+  .counts b.wait { color: var(--warn); }
+  .counts span { font-size: 10px; color: var(--muted); letter-spacing: .16em; }
+  .right { display: flex; align-items: center; gap: 18px; }
+  .clock { font: 600 28px/1 var(--head); letter-spacing: .12em; color: var(--bright); text-align: right; }
+  .clock small { display: block; font: 400 10px/1.8 var(--mono); color: var(--muted); letter-spacing: .16em; }
+  a.back { color: var(--accent); text-decoration: none; border: 1px solid var(--line); padding: 7px 12px; font: 600 11px var(--head); letter-spacing: .22em; }
+  a.back:hover { border-color: var(--line-strong); }
+
+  .wall { display: grid; gap: 14px; min-height: 0; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .card { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel);
+          border: 1px solid var(--line); overflow: hidden; animation: appear .4s ease-out; }
+  @keyframes appear { from { opacity: 0; transform: scale(.98); } }
+  .card::before, .card::after { content: ""; position: absolute; width: 12px; height: 12px; border-color: var(--line-strong); border-style: solid; z-index: 2; }
+  .card::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .card::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .card.working { border-color: rgba(52,211,153,.55); box-shadow: 0 0 24px -8px rgba(52,211,153,.6), inset 0 0 30px -18px rgba(52,211,153,.6); }
+  .card.working::before, .card.working::after { border-color: var(--ok); }
+  .card.waiting { border-color: rgba(251,191,36,.45); }
+  .card .scan { position: absolute; left: 0; right: 0; height: 40px; top: -40px; pointer-events: none;
+                background: linear-gradient(transparent, rgba(52,211,153,.08), transparent); }
+  .card.working .scan { animation: scan 3.2s linear infinite; }
+  @keyframes scan { to { top: 100%; } }
+
+  .head { display: grid; grid-template-columns: 10px 1fr auto; gap: 2px 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-top: 5px; }
+  .working .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: blink 1s infinite; }
+  .waiting .dot { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  @keyframes blink { 50% { opacity: .3; } }
+  .title { color: var(--bright); font: 600 15px/1.25 var(--head); letter-spacing: .04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title em { font: 600 10px var(--head); letter-spacing: .2em; color: var(--violet); border: 1px solid rgba(167,139,250,.5); padding: 0 5px; margin-left: 8px; vertical-align: 2px; font-style: normal; }
+  .status { font: 600 10px var(--head); letter-spacing: .22em; color: var(--muted); text-align: right; }
+  .working .status { color: var(--ok); }
+  .waiting .status { color: var(--warn); }
+  .sub { grid-column: 2 / 4; color: var(--muted); font-size: 10.5px; display: flex; justify-content: space-between; gap: 10px; }
+  .sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .feed { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+          padding: 8px 12px; gap: 3px; mask-image: linear-gradient(transparent, #000 22%); }
+  .ln { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 11px; }
+  .ln time { color: var(--muted); }
+  .ln .t { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ln.tool .t i { font-style: normal; color: var(--accent); margin-right: 6px; }
+  .working .ln.tool:last-child .t i { color: var(--ok); }
+  .ln.you .t { color: var(--ok); }
+  .ln.say .t { color: var(--bright); }
+  .ln.err .t { color: var(--bad); }
+  .ln.new { animation: typein .5s ease-out; }
+  @keyframes typein { from { opacity: 0; transform: translateX(10px); background: rgba(56,189,248,.12); } }
+
+  .foot { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); min-height: 32px; }
+  .foot .now { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .working .foot .now { color: var(--ok); }
+  .waiting .foot .now { color: var(--warn); }
+  .spin { width: 12px; height: 12px; border: 2px solid rgba(52,211,153,.25); border-top-color: var(--ok); border-radius: 50%; animation: spin .8s linear infinite; display: none; }
+  .working .spin { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty { grid-column: 1 / -1; display: grid; place-items: center; color: var(--muted); font: 600 14px var(--head); letter-spacing: .3em; }
+  .demo-tag { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); font: 600 10px var(--head); letter-spacing: .3em; color: var(--warn);
+              border: 1px solid rgba(251,191,36,.5); padding: 3px 8px; display: none; }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .top { grid-template-columns: 1fr; }
+    .wall { grid-template-columns: 1fr !important; grid-auto-rows: 340px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="mark"><i></i></div><div><h1>AGENT OPS</h1><small>CLAUDE CODE · LIVE FLEET VIEW</small></div></div>
+    <div class="counts">
+      <div><b id="c-working" class="on">0</b><span>WORKING</span></div>
+      <div><b id="c-waiting" class="wait">0</b><span>WAITING FOR YOU</span></div>
+      <div><b id="c-total">0</b><span>RECENT SESSIONS</span></div>
+      <div><b id="c-actions">0</b><span>RECENT ACTIONS</span></div>
+    </div>
+    <div class="right"><a class="back" href="/" id="back">‹ HUD</a><div class="clock" id="clock">00:00:00<small id="date">—</small></div></div>
+  </header>
+  <main class="wall" id="wall"><div class="empty">SCANNING CLAUDE CODE SESSIONS…</div></main>
+</div>
+<div class="demo-tag" id="demo-tag">DEMO DATA</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const esc = (t) => String(t ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const hms = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const ago = (s) => s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`;
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const MAX = 9;
+  const seen = new Map();        // card id -> Set of feed keys already rendered (to animate only new lines)
+
+  setInterval(() => {
+    const d = new Date();
+    $("clock").firstChild.nodeValue = hms(d);
+    $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
+  }, 250);
+
+  const ORDER = { working: 0, waiting: 1, idle: 2 };
+  function render(a) {
+    const sessions = (a.sessions || []).slice().sort((x, y) => (ORDER[x.status] - ORDER[y.status]) || (x.age_s - y.age_s)).slice(0, MAX);
+    $("c-working").textContent = a.working || 0;
+    $("c-waiting").textContent = a.waiting || 0;
+    $("c-total").textContent = (a.sessions || []).length;
+    $("c-actions").textContent = (a.sessions || []).reduce((n, s) => n + (s.tools_seen || 0), 0);
+    const wall = $("wall");
+    const n = sessions.length;
+    wall.style.setProperty("--cols", n <= 1 ? 1 : n <= 4 ? 2 : 3);
+    if (!n) { wall.innerHTML = `<div class="empty">NO CLAUDE CODE SESSIONS IN THE LAST HOURS</div>`; return; }
+    wall.querySelector(".empty")?.remove();
+
+    const keep = new Set(sessions.map((s) => s.id));
+    wall.querySelectorAll(".card").forEach((c) => { if (!keep.has(c.dataset.id)) c.remove(); });
+    sessions.forEach((s, i) => {
+      let card = wall.querySelector(`.card[data-id="${CSS.escape(s.id)}"]`);
+      if (!card) {
+        card = document.createElement("section");
+        card.className = "card"; card.dataset.id = s.id;
+        card.innerHTML = `<div class="scan"></div>
+          <div class="head"><div class="dot"></div><div class="title"></div><div class="status"></div><div class="sub"><span class="where"></span><span class="age"></span></div></div>
+          <div class="feed"></div>
+          <div class="foot"><div class="spin"></div><div class="now"></div></div>`;
+        seen.set(s.id, new Set());
+      }
+      if (wall.children[i] !== card) wall.insertBefore(card, wall.children[i] || null);
+      card.className = `card ${s.status}`;
+      card.querySelector(".title").innerHTML = `${esc(s.title)}${s.jarvis ? "<em>JARVIS</em>" : ""}`;
+      card.querySelector(".status").textContent = s.status === "waiting" ? "WAITING" : s.status.toUpperCase();
+      const branch = s.branch && s.branch !== "HEAD" ? ` · ${s.branch}` : "";
+      card.querySelector(".where").textContent = `${s.project || "—"}${branch}`;
+      card.querySelector(".age").textContent = `${ago(s.age_s)} · ${s.tools_seen || 0} actions`;
+      card.querySelector(".now").innerHTML = s.status === "working" && s.tool ? `▸ ${esc(s.tool)} ${esc(s.detail || "")}`
+        : s.status === "waiting" ? "finished its turn · waiting for you" : esc(s.prompt ? `last: ${s.prompt}` : "idle");
+
+      const known = seen.get(s.id);
+      const feed = card.querySelector(".feed");
+      const lines = (s.feed || []).map((f) => {
+        const key = `${f.ts}|${f.k}|${f.n || ""}|${(f.t || "").slice(0, 40)}`;
+        const fresh = !known.has(key);
+        known.add(key);
+        const t = f.ts ? hms(new Date(f.ts)) : "";
+        const body = f.k === "tool" ? `<i>${esc(f.n)}</i>${esc(f.t)}` : f.k === "you" ? `» ${esc(f.t)}` : esc(f.t);
+        return `<div class="ln ${f.k}${fresh && known.size > 0 && card.dataset.ready ? " new" : ""}"><time>${t}</time><div class="t">${body}</div></div>`;
+      });
+      feed.innerHTML = lines.join("") || `<div class="ln"><time></time><div class="t" style="color:var(--muted)">no recent activity</div></div>`;
+      card.dataset.ready = "1";
+    });
+  }
+
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onmessage = (m) => {
+      const ev = JSON.parse(m.data);
+      if (ev.type === "hello" && ev.agents) render(ev.agents);
+      if (ev.type === "agents") render(ev);
+    };
+    ws.onclose = () => setTimeout(connect, 1500);
+  }
+
+  // ---------- demo (?demo): scripted fleet, clearly tagged ----------
+  function demo() {
+    $("demo-tag").style.display = "block";
+    $("back").href = "/?demo";
+    const start = Date.now() - 120000;
+    const iso = (k) => new Date(start + k * 7000).toISOString();   // stable per step, so only new lines animate
+    const scripts = {
+      a1: [["you", "", "Refactor the checkout flow to use the new payment intents API"], ["tool", "Grep", "createPaymentIntent in src/"],
+           ["tool", "Read", "src/checkout/Payment.tsx"], ["say", "", "The old flow confirms the card twice. I'll move confirmation server-side."],
+           ["tool", "Edit", "src/checkout/Payment.tsx"], ["tool", "Edit", "server/routes/payments.ts"], ["tool", "Bash", "pnpm typecheck"],
+           ["tool", "Bash", "pnpm test checkout"], ["say", "", "Types pass and 14 checkout tests are green."]],
+      a2: [["you", "", "The e2e suite is flaky on CI, find out why"], ["tool", "Bash", "gh run list --workflow e2e --limit 20"],
+           ["tool", "Bash", "gh run view 8812 --log-failed"], ["err", "", "Timeout 30000ms exceeded waiting for selector [data-test=cart]"],
+           ["tool", "Read", "e2e/cart.spec.ts"], ["say", "", "The cart test races the price fetch. Adding an explicit wait on the network call."],
+           ["tool", "Edit", "e2e/cart.spec.ts"], ["tool", "Bash", "pnpm e2e --repeat-each 10 cart"]],
+      a3: [["you", "", "Open GitHub pull requests"], ["tool", "PowerShell", 'Start-Process "https://github.com/pulls"'],
+           ["say", "", "Two pull requests are waiting for your review, sir."]],
+      a4: [["you", "", "Draft release notes for v2.3"], ["tool", "Bash", "git log v2.2..HEAD --oneline"], ["tool", "Write", "docs/release-notes/v2.3.md"],
+           ["say", "", "Draft is in docs/release-notes/v2.3.md."]],
+    };
+    const meta = {
+      a1: { title: "Refactor checkout flow", project: "shop-web", branch: "feat/payment-intents", status: "working" },
+      a2: { title: "Fix flaky e2e tests", project: "api", branch: "fix/e2e-race", status: "working" },
+      a3: { title: "Open GitHub pull requests", project: "Github Projects", branch: "", status: "waiting", jarvis: true },
+      a4: { title: "Write release notes", project: "docs", branch: "main", status: "idle" },
+    };
+    const progress = { a1: 4, a2: 3, a3: 3, a4: 4 };
+    function tick() {
+      for (const id of ["a1", "a2"]) progress[id] = progress[id] >= scripts[id].length ? 3 : progress[id] + 1;
+      const sessions = Object.keys(meta).map((id, i) => {
+        const steps = scripts[id].slice(0, progress[id]);
+        const last = [...steps].reverse().find((s) => s[0] === "tool");
+        return { id, ...meta[id], age_s: meta[id].status === "working" ? 2 + i : meta[id].status === "waiting" ? 95 : 2400,
+                 tool: last ? last[1] : null, detail: last ? last[2] : null, prompt: steps[0][2], tools_seen: steps.filter((s) => s[0] === "tool").length,
+                 feed: steps.map((s, k) => ({ k: s[0], n: s[1], t: s[2], ts: iso(k) })) };
+      });
+      render({ sessions, working: 2, waiting: 1 });
+    }
+    tick(); setInterval(tick, 2600);
+  }
+
+  DEMO ? demo() : connect();
+})();
+</script>
+</body>
+</html>

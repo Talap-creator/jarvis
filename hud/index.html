@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis HUD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #01070f;
+    --panel: rgba(6, 22, 40, 0.62);
+    --line: rgba(56, 189, 248, 0.2);
+    --line-strong: rgba(56, 189, 248, 0.6);
+    --text: #cfe9f7;
+    --bright: #eaf8ff;
+    --muted: #5a809c;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --violet: #a78bfa;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --head: "Rajdhani", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 45%, rgba(12, 74, 122, 0.30), transparent 70%),
+      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,0.65)),
+      linear-gradient(rgba(56,189,248,0.032) 1px, transparent 1px) 0 0 / 44px 44px,
+      linear-gradient(90deg, rgba(56,189,248,0.032) 1px, transparent 1px) 0 0 / 44px 44px,
+      var(--bg);
+    color: var(--text);
+    font: 13px/1.45 var(--mono);
+    overflow: hidden;
+    user-select: none;
+  }
+  body::after { /* scanlines */
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.016) 0 1px, transparent 1px 3px);
+  }
+  .app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 12px; padding: 14px 20px 16px; }
+
+  /* ---------- top bar ---------- */
+  .top { display: grid; grid-template-columns: 330px 1fr 360px; gap: 18px; align-items: center;
+         border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .mark { width: 34px; height: 34px; border: 1px solid var(--line-strong); display: grid; place-items: center;
+                 transform: rotate(45deg); }
+  .brand .mark i { width: 12px; height: 12px; background: var(--accent); box-shadow: 0 0 14px var(--accent); }
+  .brand h1 { margin: 0; font: 700 24px/1 var(--head); letter-spacing: 0.36em; color: var(--bright); }
+  .brand small { display: block; font: 500 10px/1.7 var(--mono); letter-spacing: 0.18em; color: var(--muted); }
+  .clock { text-align: right; font: 600 30px/1 var(--head); letter-spacing: 0.12em; color: var(--bright); }
+  .clock small { display: block; font: 400 10px/1.9 var(--mono); color: var(--muted); letter-spacing: 0.16em; }
+
+  /* pipeline */
+  .pipe { display: flex; align-items: center; justify-content: center; }
+  .node { position: relative; text-align: center; padding: 6px 10px; border: 1px solid var(--line); background: var(--panel);
+          min-width: 92px; transition: border-color .25s, box-shadow .25s; }
+  .node b { display: block; font: 700 12px/1.2 var(--head); letter-spacing: 0.2em; color: var(--muted); transition: color .25s; }
+  .node span { font-size: 9.5px; color: var(--muted); letter-spacing: 0.08em; white-space: nowrap; }
+  .node.on { border-color: var(--c, var(--accent)); box-shadow: 0 0 18px -4px var(--c, var(--accent)), inset 0 0 12px -6px var(--c, var(--accent)); }
+  .node.on b { color: var(--c, var(--accent)); }
+  .wire { position: relative; width: 34px; height: 1px; background: var(--line); overflow: hidden; }
+  .wire.on { background: rgba(56,189,248,.35); }
+  .wire.on::after { content: ""; position: absolute; top: -1px; left: -12px; width: 12px; height: 3px;
+                    background: var(--c, var(--accent)); box-shadow: 0 0 8px var(--c, var(--accent)); animation: packet .7s linear infinite; }
+  @keyframes packet { to { left: 34px; } }
+
+  /* ---------- grid ---------- */
+  .main { display: grid; grid-template-columns: 330px 1fr 360px; gap: 18px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .panel { position: relative; background: var(--panel); border: 1px solid var(--line); padding: 11px 14px; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border-color: var(--line-strong); border-style: solid; }
+  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .panel h2 { margin: 0 0 9px; font: 600 12px/1 var(--head); letter-spacing: 0.28em; color: var(--accent);
+              display: flex; justify-content: space-between; align-items: center; }
+  .panel h2 span { color: var(--muted); font: 400 10px var(--mono); letter-spacing: 0.1em; }
+  .panel h2 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); display: inline-block; margin-right: 6px; animation: blink 2s infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  /* vitals */
+  .vital { display: grid; grid-template-columns: 64px 1fr 62px; gap: 10px; align-items: center; padding: 3px 0; }
+  .vital dt { color: var(--muted); font-size: 10.5px; letter-spacing: 0.12em; }
+  .vital .bar { height: 4px; background: rgba(56,189,248,.1); position: relative; overflow: hidden; }
+  .vital .bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, rgba(56,189,248,.5), var(--accent));
+                  box-shadow: 0 0 8px var(--accent); transition: width .8s ease; }
+  .vital .bar.hot i { background: linear-gradient(90deg, rgba(251,191,36,.5), var(--warn)); box-shadow: 0 0 8px var(--warn); }
+  .vital dd { margin: 0; text-align: right; color: var(--bright); font-size: 12px; }
+  .meta { display: flex; justify-content: space-between; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--line);
+          font-size: 10.5px; color: var(--muted); letter-spacing: .06em; }
+  .meta b { color: var(--text); font-weight: 400; }
+
+  /* speko routing boards */
+  .board { padding: 5px 0 6px; border-bottom: 1px dashed var(--line); }
+  .board:last-of-type { border-bottom: 0; }
+  .board-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+  .board-head .tag { font: 700 13px var(--head); letter-spacing: 0.12em; color: var(--accent); width: 32px; }
+  .board-head .pick { flex: 1; color: var(--bright); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+  .board-head .ms { color: var(--ok); font-size: 11px; }
+  .cand { display: grid; grid-template-columns: 12px 74px 1fr 44px; gap: 6px; font-size: 10.5px; color: var(--muted);
+          padding: 1px 4px; margin-left: 28px; border-left: 2px solid transparent; transition: background .12s, color .12s; }
+  .cand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cand .lat { text-align: right; }
+  .cand.scan { background: rgba(56,189,248,.12); color: var(--text); }
+  .cand.chosen { background: rgba(52,211,153,.12); color: var(--bright); border-left-color: var(--ok); }
+  .cand.chosen .lat { color: var(--ok); }
+  .board .note { margin-left: 32px; font-size: 9.5px; color: var(--warn); letter-spacing: .1em; }
+
+  .breakdown { display: flex; height: 5px; gap: 2px; margin-top: 8px; background: rgba(56,189,248,.08); }
+  .breakdown i { flex: var(--w) 1 0; min-width: 0; transition: flex-grow .6s ease; }
+  .breakdown i[data-k="stt"] { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .breakdown i[data-k="llm"] { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .breakdown i[data-k="tts"] { background: #22d3ee; box-shadow: 0 0 8px #22d3ee; }
+  #breakdown-text b { color: var(--text); }
+
+  /* claude agents */
+  .agents-top { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; margin-bottom: 6px; }
+  .agents-top .radar-wrap { height: 112px; }
+  .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; text-align: center; }
+  .counts b { display: block; font: 700 26px/1.1 var(--head); color: var(--bright); }
+  .counts b.on { color: var(--ok); text-shadow: 0 0 12px rgba(52,211,153,.6); }
+  .counts b.wait { color: var(--warn); }
+  .counts span { font-size: 9.5px; color: var(--muted); letter-spacing: .12em; }
+  .agents { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+  .agent { display: grid; grid-template-columns: 10px 1fr auto; gap: 1px 8px; font-size: 11px; padding: 4px 6px;
+           border-left: 2px solid transparent; background: rgba(56,189,248,.03); }
+  .agent .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-top: 4px; }
+  .agent.working { border-left-color: var(--ok); background: rgba(52,211,153,.06); }
+  .agent.working .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: blink 1s infinite; }
+  .agent.waiting .dot { background: var(--warn); }
+  .agent .ti { color: var(--bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .ti em { font-style: normal; color: var(--violet); font-size: 9.5px; letter-spacing: .12em; margin-left: 6px; }
+  .agent .age { color: var(--muted); font-size: 10px; }
+  .agent .sub { grid-column: 2 / 4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+  .agent .sub i { font-style: normal; color: var(--accent); }
+  .agent.working .sub i { color: var(--ok); }
+  .empty { color: var(--muted); font-size: 11px; }
+
+  /* routes */
+  .route { display: grid; grid-template-columns: 38px 1fr auto; gap: 1px 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); align-items: baseline; }
+  .route .tag { font: 700 13px var(--head); letter-spacing: 0.12em; color: var(--accent); }
+  .route .prov { color: var(--bright); text-transform: uppercase; }
+  .route .model { grid-column: 2 / 4; color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .route .ms { color: var(--ok); font-size: 11px; }
+  .route.fresh .prov { animation: flash 1.4s ease-out; }
+  @keyframes flash { from { color: var(--ok); text-shadow: 0 0 14px var(--ok); } }
+  .big { display: flex; align-items: baseline; justify-content: space-between; margin-top: 8px; }
+  .big b { font: 700 42px/1 var(--head); color: var(--bright); letter-spacing: 0.03em; }
+  .big b small { font-size: 16px; color: var(--muted); margin-left: 4px; }
+  .big span { color: var(--muted); font-size: 10px; letter-spacing: 0.12em; text-align: right; line-height: 1.5; }
+
+  canvas.fill { width: 100%; flex: 1; min-height: 60px; display: block; }
+  .levels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); letter-spacing: .08em; margin-top: 6px; }
+  .levels b { font-weight: 400; }
+
+  /* ---------- center ---------- */
+  .center { position: relative; display: grid; grid-template-rows: 1fr auto; gap: 10px; min-height: 0; }
+  .orb-wrap { position: relative; min-height: 0; cursor: pointer; }
+  #orb { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .state { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  .state b { display: block; font: 700 19px/1 var(--head); letter-spacing: 0.55em; padding-left: 0.55em; color: var(--accent);
+             text-shadow: 0 0 20px currentColor; transition: color .3s; }
+  .state span { font-size: 10px; letter-spacing: 0.24em; color: var(--muted); text-transform: uppercase; }
+  .readout { position: absolute; font-size: 10px; color: var(--muted); letter-spacing: .14em; line-height: 1.7; pointer-events: none; }
+  .readout b { color: var(--text); font-weight: 400; }
+  .readout.tl { top: 4%; left: 2%; } .readout.tr { top: 4%; right: 2%; text-align: right; }
+  .captions { display: grid; gap: 8px; }
+  .cap { border-left: 2px solid var(--line-strong); padding: 6px 12px; background: var(--panel); min-height: 52px; }
+  .cap label { font: 600 10px var(--head); letter-spacing: 0.3em; color: var(--muted); display: block; }
+  .cap p { margin: 2px 0 0; font-size: 16px; line-height: 1.4; color: var(--bright); }
+  .cap.you { border-color: rgba(52, 211, 153, .6); }
+  .cap.you p { color: var(--ok); }
+  .cap p.typing::after { content: "▍"; color: var(--accent); animation: blink 1s steps(1) infinite; margin-left: 2px; }
+  .objective { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; }
+  .objective p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bright); font-size: 14px; }
+  .objective .timer { grid-row: 1 / 3; grid-column: 2; text-align: right; font: 700 30px/1 var(--head); color: var(--violet); letter-spacing: 0.06em; }
+  .objective .timer small { display: block; font: 400 10px/1.8 var(--mono); color: var(--muted); letter-spacing: .12em; }
+  .progress { grid-column: 1; height: 3px; background: rgba(167,139,250,.12); position: relative; overflow: hidden; }
+  .progress i { position: absolute; top: 0; bottom: 0; width: 30%; left: -30%; background: var(--violet); box-shadow: 0 0 10px var(--violet); opacity: 0; }
+  .progress.run i { opacity: 1; animation: sweep 1.4s ease-in-out infinite; }
+  .progress.done i { opacity: 1; left: 0; width: 100%; background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: none; }
+  .progress.fail i { opacity: 1; left: 0; width: 100%; background: var(--bad); animation: none; }
+  @keyframes sweep { to { left: 100%; } }
+
+  /* ---------- right ---------- */
+  .radar-wrap { position: relative; height: 170px; }
+  #radar { width: 100%; height: 100%; display: block; }
+  .log { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+         mask-image: linear-gradient(transparent, #000 18%); }
+  .entry { display: grid; grid-template-columns: 58px 1fr; gap: 8px; font-size: 11.5px; animation: in .35s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateX(8px); } }
+  .entry time { color: var(--muted); }
+  .entry .t { overflow-wrap: anywhere; }
+  .entry .t i { font-style: normal; color: var(--accent); margin-right: 4px; }
+  .entry.error .t { color: var(--bad); }
+  .entry.warn .t { color: var(--warn); }
+  .entry.user .t { color: var(--ok); }
+  .entry.jarvis .t { color: var(--bright); }
+  .entry.task .t { color: var(--violet); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
+  .stats b { display: block; font: 700 28px/1.1 var(--head); color: var(--bright); }
+  .stats span { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; }
+
+  /* ---------- bottom ---------- */
+  .bottom { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; }
+  .cmd { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--panel); padding: 0 14px; }
+  .cmd:focus-within { border-color: var(--line-strong); box-shadow: 0 0 16px -6px var(--accent); }
+  .cmd span { color: var(--accent); font-size: 16px; }
+  .cmd input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: 14px var(--mono); padding: 12px 0; }
+  .cmd input::placeholder { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 11px; letter-spacing: 0.12em; }
+  .hint kbd { border: 1px solid var(--line-strong); padding: 1px 6px; color: var(--text); font: 11px var(--mono); }
+  button.stop { background: none; border: 1px solid rgba(248,113,113,.5); color: var(--bad); font: 600 12px var(--head);
+                letter-spacing: .25em; padding: 11px 18px; cursor: pointer; }
+  button.stop:hover { background: rgba(248,113,113,.1); }
+
+  .banner { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border: 1px solid var(--bad);
+            color: var(--bad); background: rgba(40, 8, 8, .85); font-size: 12px; display: none; z-index: 15; }
+  .banner.confirm { border-color: var(--warn); color: var(--warn); background: rgba(40, 30, 4, .9); }
+  .demo-tag { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); font: 600 10px var(--head); letter-spacing: .3em; color: var(--warn);
+              border: 1px solid rgba(251,191,36,.5); padding: 3px 8px; display: none; z-index: 15; }
+
+  /* boot */
+  .boot { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; place-items: center; transition: opacity .6s ease; }
+  .boot.gone { opacity: 0; pointer-events: none; }
+  .boot pre { margin: 0; font: 13px/1.9 var(--mono); color: var(--accent); min-width: 520px; }
+  .boot pre .ok { color: var(--ok); }
+  .boot h1 { font: 700 44px/1 var(--head); letter-spacing: .5em; color: var(--bright); margin: 0 0 20px; text-shadow: 0 0 30px var(--accent); }
+
+  @media (max-width: 1150px) {
+    body { overflow: auto; }
+    .top, .main { grid-template-columns: 1fr; }
+    .pipe { flex-wrap: wrap; gap: 4px; }
+    .center { min-height: 70vh; order: -1; }
+    .bottom { grid-template-columns: 1fr; }
+    .boot pre { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="mark"><i></i></div>
+      <div><h1>JARVIS</h1><small>VOICE OPERATING LAYER · v0.1</small></div>
+    </div>
+    <nav class="pipe" id="pipe">
+      <div class="node" id="n-mic" style="--c: var(--ok)"><b>MIC</b><span>push to talk</span></div>
+      <div class="wire" id="w-1" style="--c: var(--ok)"></div>
+      <div class="node" id="n-stt" style="--c: var(--ok)"><b>EARS</b><span>speko stt</span></div>
+      <div class="wire" id="w-2" style="--c: var(--warn)"></div>
+      <div class="node" id="n-llm" style="--c: var(--warn)"><b>REFLEX</b><span>speko llm</span></div>
+      <div class="wire" id="w-3" style="--c: var(--violet)"></div>
+      <div class="node" id="n-hands" style="--c: var(--violet)"><b>HANDS</b><span id="n-hands-model">claude</span></div>
+      <div class="wire" id="w-4" style="--c: #22d3ee"></div>
+      <div class="node" id="n-tts" style="--c: #22d3ee"><b>VOICE</b><span>speko tts</span></div>
+    </nav>
+    <div class="clock" id="clock">00:00:00<small id="date">—</small></div>
+  </header>
+
+  <main class="main">
+    <section class="col">
+      <div class="panel">
+        <h2><span style="color:inherit;font:inherit;letter-spacing:inherit"><i class="dot"></i>SYSTEM VITALS</span><span id="uptime">UP 00:00:00</span></h2>
+        <dl style="margin:0">
+          <div class="vital"><dt>CPU</dt><div class="bar" id="b-cpu"><i></i></div><dd id="v-cpu">—</dd></div>
+          <div class="vital"><dt>MEMORY</dt><div class="bar" id="b-ram"><i></i></div><dd id="v-ram">—</dd></div>
+          <div class="vital"><dt id="disk-name">DISK</dt><div class="bar" id="b-disk"><i></i></div><dd id="v-disk">—</dd></div>
+          <div class="vital"><dt>NETWORK</dt><div class="bar" id="b-net"><i></i></div><dd id="v-net">—</dd></div>
+        </dl>
+        <div class="meta"><span>PROCESSES <b id="v-procs">—</b></span><span>LANG <b id="v-lang">—</b></span><span>STATUS <b id="v-state">BOOT</b></span></div>
+      </div>
+      <div class="panel grow">
+        <h2>SPEKO ROUTING <span id="bench-note">BENCHMARKS · LATENCY</span></h2>
+        <div class="board" id="board-stt"><div class="board-head"><div class="tag">STT</div><div class="pick">standby</div><div class="ms"></div></div><div class="cands"></div></div>
+        <div class="board" id="board-llm"><div class="board-head"><div class="tag">LLM</div><div class="pick">standby</div><div class="ms"></div></div><div class="cands"></div></div>
+        <div class="board" id="board-tts"><div class="board-head"><div class="tag">TTS</div><div class="pick">standby</div><div class="ms"></div></div><div class="cands"></div><div class="note" id="tts-pin"></div></div>
+        <div class="big" style="margin-top:auto"><b id="latency">—<small>ms</small></b><span>VOICE-TO-VOICE<br>LATENCY</span></div>
+        <div class="breakdown" id="breakdown"><i style="--w:0" data-k="stt"></i><i style="--w:0" data-k="llm"></i><i style="--w:0" data-k="tts"></i></div>
+        <div class="levels" id="breakdown-text"><span>STT <b>—</b></span><span>LLM <b>—</b></span><span>TTS <b>—</b></span></div>
+      </div>
+      <div class="panel" style="height:118px;display:flex;flex-direction:column">
+        <h2>AUDIO <span>WAVEFORM</span></h2>
+        <canvas class="fill" id="scope" style="min-height:40px"></canvas>
+        <div class="levels"><span>MIC <b id="db-mic" style="color:var(--ok)">-∞ dB</b></span><span>VOICE <b id="db-out" style="color:#22d3ee">-∞ dB</b></span></div>
+      </div>
+    </section>
+
+    <section class="center">
+      <div class="orb-wrap" id="orb-wrap" title="Hold to talk">
+        <canvas id="orb"></canvas>
+        <div class="readout tl">HANDS <b id="r-model">—</b><br>REFLEX <b id="r-fast">—</b><br>WORKSPACE <b id="r-ws">—</b></div>
+        <div class="readout tr">ACTIONS <b id="r-actions">0</b><br>LAST TASK <b id="r-last">—</b><br>LINK <b id="r-link">—</b></div>
+        <div class="state"><b id="state">BOOTING</b><span id="state-sub">connecting</span></div>
+      </div>
+      <div class="captions">
+        <div class="cap you"><label>YOU</label><p id="cap-you">&nbsp;</p></div>
+        <div class="cap"><label>JARVIS</label><p id="cap-jarvis">&nbsp;</p></div>
+        <div class="panel objective">
+          <h2 style="margin:0">CURRENT OBJECTIVE</h2>
+          <div class="timer"><span id="task-timer">00:00</span><small id="task-steps">0 STEPS</small></div>
+          <p id="task">Standing by.</p>
+          <div class="progress" id="progress"><i></i></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="col">
+      <div class="panel grow" style="flex:1.25">
+        <h2>CLAUDE AGENTS <span><span id="radar-count">0 SESSIONS</span> · <a id="wall-link" href="/agents" target="jarvis-agents" style="color:var(--accent);text-decoration:none">AGENT OPS ↗</a></span></h2>
+        <div class="agents-top">
+          <div class="radar-wrap"><canvas id="radar"></canvas></div>
+          <div class="counts">
+            <div><b id="ag-working" class="on">0</b><span>WORKING</span></div>
+            <div><b id="ag-waiting" class="wait">0</b><span>WAITING</span></div>
+            <div><b id="ag-total">0</b><span>RECENT</span></div>
+          </div>
+        </div>
+        <div class="agents" id="agents"><div class="empty">Scanning Claude Code sessions…</div></div>
+      </div>
+      <div class="panel grow">
+        <h2>ACTION LOG <span id="log-count">0 EVENTS</span></h2>
+        <div class="log" id="log"></div>
+      </div>
+      <div class="panel">
+        <h2>SESSION</h2>
+        <div class="stats">
+          <div><b id="st-tasks">0</b><span>TASKS</span></div>
+          <div><b id="st-cost">$0.00</b><span>AGENT COST</span></div>
+          <div><b id="st-tools">0</b><span>ACTIONS</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <label class="cmd"><span>›</span><input id="cmd" placeholder="Type a command, or hold SPACE and speak" autocomplete="off"></label>
+    <div class="hint"><span id="wake-hint" style="display:none">SAY <kbd id="wake-phrase">HEY JARVIS</kbd> OR </span>HOLD <kbd>SPACE</kbd> / <kbd id="hotkey">F9</kbd> · <kbd>ESC</kbd> STOP</div>
+    <button class="stop" id="stop">STOP</button>
+  </footer>
+</div>
+<div class="banner" id="banner"></div>
+<div class="demo-tag" id="demo-tag">DEMO DATA</div>
+<div class="boot" id="boot"><div><h1>JARVIS</h1><pre id="boot-log"></pre></div></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const COLORS = { booting: "#f87171", idle: "#38bdf8", listening: "#34d399", thinking: "#fbbf24", working: "#a78bfa", speaking: "#22d3ee" };
+  const SUBS = { booting: "connecting", idle: "awaiting command", listening: "listening", thinking: "routing request", working: "hands at work", speaking: "responding" };
+  const PIPE = {
+    idle: [], booting: [],
+    listening: ["n-mic", "w-1", "n-stt"],
+    thinking: ["n-stt", "w-2", "n-llm"],
+    working: ["n-llm", "w-3", "n-hands"],
+    speaking: ["n-tts"],
+  };
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const ui = { state: "booting", mic: 0, out: 0, level: 0, startedAt: Date.now() / 1000, taskStart: null,
+               tools: 0, taskSteps: 0, events: 0, connected: false };
+  const pad = (n) => String(n).padStart(2, "0");
+  const esc = (t) => String(t ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  const hms = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+  // ---------- boot sequence ----------
+  const bootLines = [];
+  let bootDone = false;
+  function bootLine(text, ok = true) {
+    bootLines.push(ok ? `${text.padEnd(46, ".")} <span class="ok">OK</span>` : text);
+    $("boot-log").innerHTML = bootLines.join("\n");
+  }
+  async function boot(cfg) {
+    if (bootDone) return;
+    bootDone = true;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const steps = [
+      ["linking speko router  router.speko.dev", true],
+      [`ears      speko stt  ·  stream  ·  ${(cfg.language || "en").toUpperCase()}`, true],
+      [`reflex    speko llm  ·  ${cfg.fast_model || "auto"}`, true],
+      [`hands     claude agent sdk  ·  ${cfg.agent_model || "claude"}`, true],
+      ["voice     speko tts  ·  stream", true],
+      [cfg.voice_ready === false ? "voice channel      OFFLINE (no SPEKO_API_KEY)" : "all systems nominal. good to see you.", false],
+    ];
+    for (const [t, ok] of steps) { bootLine(t, ok); await wait(260); }
+    await wait(500);
+    $("boot").classList.add("gone");
+  }
+  $("boot").addEventListener("click", () => $("boot").classList.add("gone"));
+
+  // ---------- clock ----------
+  function tick() {
+    const d = new Date();
+    $("clock").firstChild.nodeValue = hms(d);
+    $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
+    const up = Math.max(0, Math.floor(Date.now() / 1000 - ui.startedAt));
+    $("uptime").textContent = `UP ${pad(Math.floor(up / 3600))}:${pad(Math.floor(up / 60) % 60)}:${pad(up % 60)}`;
+    if (ui.taskStart) {
+      const s = Math.floor(Date.now() / 1000 - ui.taskStart);
+      $("task-timer").textContent = `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+    }
+  }
+  setInterval(tick, 250); tick();
+
+  // ---------- state ----------
+  function setWake(w) {
+    if (!w || !w.phrase) return;
+    $("wake-hint").style.display = "inline";
+    $("wake-phrase").textContent = w.phrase.toUpperCase();
+    SUBS.idle = `say "${w.phrase}"`;
+    if (ui.state === "idle") $("state-sub").textContent = SUBS.idle;
+  }
+
+  function setState(s) {
+    ui.state = s;
+    const c = COLORS[s] || COLORS.idle;
+    $("state").textContent = s.toUpperCase();
+    $("state").style.color = c;
+    $("state-sub").textContent = SUBS[s] || "";
+    $("v-state").textContent = s.toUpperCase();
+    $("v-state").style.color = c;
+    document.querySelectorAll(".node, .wire").forEach((el) => el.classList.toggle("on", (PIPE[s] || []).includes(el.id)));
+  }
+
+  // ---------- speko routing boards ----------
+  const boards = { stt: [], llm: [], tts: [] };
+  const routes = {};
+  const shortModel = (m) => String(m || "").split("/").pop();
+  function renderBoard(kind) {
+    const el = $(`board-${kind}`);
+    if (!el) return;
+    const r = routes[kind];
+    let rows = boards[kind].slice(0, 3);
+    if (r && !rows.some((c) => c.provider === r.provider && c.model === r.model)) {
+      rows = [...rows, { provider: r.provider, model: r.model, latency_ms: null, quality: "", extra: true }];
+    }
+    el.querySelector(".cands").innerHTML = rows.map((c, i) => {
+      const chosen = r && c.provider === r.provider && c.model === r.model;
+      return `<div class="cand${chosen ? " chosen" : ""}" data-i="${i}" title="${esc(c.quality)} ${esc(c.price || "")}">
+        <span>${c.extra ? "·" : i + 1}</span><span>${esc(c.provider)}</span><span>${esc(shortModel(c.model))}</span>
+        <span class="lat">${c.latency_ms != null ? c.latency_ms + "ms" : chosen ? "routed" : ""}</span></div>`;
+    }).join("");
+  }
+  function setRoute(r) {
+    routes[r.kind] = r;
+    const el = $(`board-${r.kind}`);
+    if (el) {
+      el.querySelector(".pick").textContent = `${r.provider || "auto"} · ${shortModel(r.model)}`;
+      el.querySelector(".ms").textContent = r.ms != null ? `${r.ms} ms` : "";
+      // routing decision: sweep the ranked candidates, then lock on the one Speko picked
+      renderBoard(r.kind);
+      const cands = [...el.querySelectorAll(".cand")];
+      const chosen = el.querySelector(".cand.chosen");
+      if (chosen) chosen.classList.remove("chosen");
+      cands.forEach((c, i) => {
+        setTimeout(() => c.classList.add("scan"), i * 90);
+        setTimeout(() => c.classList.remove("scan"), i * 90 + 90);
+      });
+      if (chosen) setTimeout(() => chosen.classList.add("chosen"), cands.length * 90 + 40);
+    }
+    const span = { stt: "n-stt", llm: "n-llm", tts: "n-tts" }[r.kind];
+    if (span && r.provider) $(span).querySelector("span").textContent = r.provider.toLowerCase();
+  }
+  function setLeaderboard(lb) {
+    if (!lb || !lb.boards) return;
+    for (const k of ["stt", "llm", "tts"]) { boards[k] = lb.boards[k] || []; renderBoard(k); }
+    $("bench-note").textContent = `BENCHMARKS · ${(lb.language || "en").toUpperCase()} · LATENCY`;
+    $("tts-pin").textContent = lb.tts_pin ? `JARVIS VOICE PINNED · ${lb.tts_pin.provider} ${lb.tts_pin.model}` : "";
+  }
+
+  // ---------- claude agents ----------
+  let sessions = [];
+  const ago = (s) => s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
+  function setAgents(a) {
+    if (!a || !a.sessions) return;
+    sessions = a.sessions;
+    $("ag-working").textContent = a.working || 0;
+    $("ag-waiting").textContent = a.waiting || 0;
+    $("ag-total").textContent = sessions.length;
+    $("radar-count").textContent = `${sessions.length} SESSIONS`;
+    $("agents").innerHTML = sessions.length ? sessions.map((s) => {
+      const doing = s.status === "working" && s.tool ? `<i>▸ ${esc(s.tool)}</i> ${esc(s.detail || "")}`
+                  : s.status === "waiting" ? "waiting for you" : esc(s.prompt || s.project || "");
+      return `<div class="agent ${s.status}"><div class="dot"></div>
+        <div class="ti">${esc(s.title)}${s.jarvis ? "<em>JARVIS</em>" : ""}</div><div class="age">${ago(s.age_s)}</div>
+        <div class="sub">${esc(s.project)}${s.branch && s.branch !== "HEAD" ? " · " + esc(s.branch) : ""} — ${doing}</div></div>`;
+    }).join("") : `<div class="empty">No Claude Code sessions in the last hours.</div>`;
+  }
+
+  function setStats(s) {
+    if (s.tasks != null) $("st-tasks").textContent = s.tasks;
+    if (s.cost_usd != null) $("st-cost").textContent = `$${Number(s.cost_usd).toFixed(2)}`;
+    if (s.last_latency_ms != null) $("latency").innerHTML = `${s.last_latency_ms}<small>ms</small>`;
+  }
+
+  function bar(id, pct) {
+    const b = $(id);
+    b.firstElementChild.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    b.classList.toggle("hot", pct >= 85);
+  }
+  function setVitals(v) {
+    if (!v || v.cpu == null) return;
+    $("v-cpu").textContent = `${v.cpu}%`; bar("b-cpu", v.cpu);
+    $("v-ram").textContent = `${v.ram}%`; bar("b-ram", v.ram);
+    $("disk-name").textContent = `DISK ${v.disk_name || ""}`.trim();
+    $("v-disk").textContent = `${Math.round(v.disk_free_gb)} GB`; bar("b-disk", v.disk_pct);
+    const kb = v.net_kbps || 0;
+    $("v-net").textContent = kb > 1024 ? `${(kb / 1024).toFixed(1)} MB/s` : `${kb} KB/s`;
+    bar("b-net", Math.min(100, Math.log10(kb + 1) * 25));
+    $("v-procs").textContent = v.procs;
+  }
+
+  // ---------- captions ----------
+  let typeTimer = null;
+  function typeJarvis(text) {
+    const p = $("cap-jarvis");
+    clearInterval(typeTimer);
+    let i = 0;
+    p.classList.add("typing");
+    p.textContent = "";
+    typeTimer = setInterval(() => {
+      i = Math.min(text.length, i + 2);
+      p.textContent = text.slice(0, i);
+      if (i >= text.length) { clearInterval(typeTimer); p.classList.remove("typing"); }
+    }, 28);
+  }
+
+  // ---------- log ----------
+  function addLog(ev) {
+    const box = $("log");
+    const row = document.createElement("div");
+    let cls = ev.type, html;
+    switch (ev.type) {
+      case "tool": html = `<i>${esc(ev.name)}</i>${esc(ev.detail)}`; break;
+      case "user": html = `» ${esc(ev.text)}`; break;
+      case "jarvis": html = esc(ev.text); break;
+      case "task":
+        html = ev.status === "done" ? `✓ objective complete · ${ev.seconds}s` : ev.status === "failed" ? "✕ objective failed" : `▶ ${esc(ev.text)}`;
+        if (ev.status === "failed") cls = "error";
+        break;
+      case "error": html = `✕ ${esc(ev.text)}`; break;
+      default: html = esc(ev.text); cls = ev.level || "log";
+    }
+    row.className = `entry ${cls}`;
+    row.innerHTML = `<time>${hms(new Date((ev.ts || Date.now() / 1000) * 1000))}</time><div class="t">${html}</div>`;
+    box.appendChild(row);
+    while (box.children.length > 60) box.removeChild(box.firstChild);
+    ui.events++;
+    $("log-count").textContent = `${ui.events} EVENTS`;
+  }
+
+  function banner(text, cls) {
+    const b = $("banner");
+    if (!text) { b.style.display = "none"; return; }
+    b.textContent = text; b.className = `banner ${cls || ""}`; b.style.display = "block";
+  }
+
+  // ---------- events ----------
+  function handle(ev) {
+    switch (ev.type) {
+      case "hello": {
+        ui.startedAt = ev.started_at;
+        setState(ev.state);
+        setLeaderboard(ev.leaderboard);
+        Object.values(ev.routes || {}).forEach(setRoute);
+        setStats(ev.stats || {});
+        setVitals(ev.vitals);
+        setAgents(ev.agents);
+        $("log").innerHTML = ""; ui.events = 0;
+        (ev.log || []).forEach(addLog);
+        const c = ev.config || {};
+        $("r-model").textContent = c.agent_model || "—";
+        $("n-hands-model").textContent = (c.agent_model || "claude").replace(/^claude-/, "claude ");
+        $("r-fast").textContent = c.fast_model || "—";
+        $("r-ws").textContent = (c.workspace || "—").split(/[\\/]/).filter(Boolean).slice(-2).join("\\");
+        $("v-lang").textContent = (c.language || "—").toUpperCase();
+        $("hotkey").textContent = (c.hotkey || "F9").toUpperCase();
+        setWake(ev.wake_ready);
+        $("r-link").textContent = "ONLINE"; $("r-link").style.color = "var(--ok)";
+        if (!c.voice_ready && !DEMO) banner("Voice is off: add SPEKO_API_KEY to .env and restart. Typed commands still work.");
+        boot(c);
+        break;
+      }
+      case "state": setState(ev.state); break;
+      case "wake_ready": setWake(ev); break;
+      case "wake": flash = 1.6; $("state-sub").textContent = "wake word heard · listening"; break;
+      case "route": setRoute(ev); break;
+      case "tts_first_audio": $("board-tts").querySelector(".ms").textContent = `${ev.ms} ms`; break;
+      case "leaderboard": setLeaderboard(ev); break;
+      case "timing": {
+        const parts = { stt: ev.stt_ms, llm: ev.llm_ms, tts: ev.tts_ms };
+        document.querySelectorAll("#breakdown i").forEach((i) => i.style.setProperty("--w", parts[i.dataset.k] || 0));
+        const bs = document.querySelectorAll("#breakdown-text b");
+        ["stt", "llm", "tts"].forEach((k, n) => { bs[n].textContent = parts[k] != null ? `${parts[k]} ms` : "typed"; });
+        break;
+      }
+      case "jarvis_partial": {
+        clearInterval(typeTimer);
+        const p = $("cap-jarvis"); p.textContent = ev.text; p.classList.add("typing");
+        break;
+      }
+      case "agents": setAgents(ev); break;
+      case "stats": setStats(ev); break;
+      case "vitals": setVitals(ev); break;
+      case "level": if (ev.source === "mic") ui.mic = ev.value; else ui.out = Math.max(ui.out, ev.value); break;
+      case "partial": $("cap-you").textContent = ev.text || "\u00a0"; break;
+      case "user": $("cap-you").textContent = ev.text; addLog(ev); break;
+      case "jarvis":
+        if ($("cap-jarvis").textContent === ev.text) $("cap-jarvis").classList.remove("typing");
+        else typeJarvis(ev.text);
+        addLog(ev); break;
+      case "tool":
+        ui.tools++; ui.taskSteps++;
+        $("st-tools").textContent = ui.tools; $("r-actions").textContent = ui.tools;
+        $("task-steps").textContent = `${ui.taskSteps} STEPS`;
+        addBlip(ev.name); addLog(ev); break;
+      case "task":
+        if (ev.status === "started") {
+          $("task").textContent = ev.text; ui.taskStart = ev.ts; ui.taskSteps = 0;
+          $("task-steps").textContent = "0 STEPS"; $("progress").className = "progress run";
+        } else {
+          ui.taskStart = null;
+          $("progress").className = `progress ${ev.status === "done" ? "done" : "fail"}`;
+          if (ev.seconds != null) $("r-last").textContent = `${ev.seconds}s`;
+        }
+        addLog(ev); break;
+      case "confirm": banner(`Say "yes" to allow: ${ev.text}`, "confirm"); setTimeout(() => banner(""), 20000); break;
+      case "error": case "log": addLog(ev); break;
+    }
+  }
+
+  // ---------- socket ----------
+  let ws;
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => { ui.connected = true; banner(""); };
+    ws.onclose = () => {
+      ui.connected = false;
+      $("r-link").textContent = "LOST"; $("r-link").style.color = "var(--bad)";
+      banner("HUD lost the Jarvis core. Retrying…"); setState("booting"); setTimeout(connect, 1500);
+    };
+    ws.onmessage = (m) => handle(JSON.parse(m.data));
+  }
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  // ---------- input ----------
+  let pttHeld = false;
+  function ptt(down) { if (down === pttHeld) return; pttHeld = down; send({ type: "ptt", down }); }
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && document.activeElement !== $("cmd")) { e.preventDefault(); if (!e.repeat) ptt(true); }
+    if (e.code === "Escape") { send({ type: "stop" }); $("cmd").blur(); }
+  });
+  document.addEventListener("keyup", (e) => { if (e.code === "Space" && pttHeld) { e.preventDefault(); ptt(false); } });
+  $("orb-wrap").addEventListener("pointerdown", () => ptt(true));
+  window.addEventListener("pointerup", () => ptt(false));
+  $("cmd").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.value.trim()) { send({ type: "text", text: e.target.value.trim() }); e.target.value = ""; e.target.blur(); }
+  });
+  $("stop").addEventListener("click", () => send({ type: "stop" }));
+
+  // ---------- canvases ----------
+  function fit(cv) {
+    const ctx = cv.getContext("2d");
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.max(1, cv.clientWidth * dpr); cv.height = Math.max(1, cv.clientHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    new ResizeObserver(resize).observe(cv); resize();
+    return ctx;
+  }
+  const hexToRgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  let col = hexToRgb(COLORS.idle);
+  const rgba = (a, c = col) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${a})`;
+
+  // orb
+  const orb = $("orb"), octx = fit(orb);
+  const N = 1600, pts = [];
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = golden * i;
+    pts.push([Math.cos(th) * r, y, Math.sin(th) * r, Math.random() * Math.PI * 2]);
+  }
+  const SPEC = 96, spec = new Float32Array(SPEC);
+  let flash = 0, lastState = "booting";
+
+  function drawOrb(t) {
+    const w = orb.clientWidth, h = orb.clientHeight, cx = w / 2, cy = h * 0.47;
+    const R = Math.min(w, h) * 0.24;
+    const busy = ui.state === "thinking" || ui.state === "working";
+    if (ui.state !== lastState) { flash = 1; lastState = ui.state; }
+    flash *= 0.94;
+    const pulse = busy ? 0.035 * Math.sin(t / 170) : 0.015 * Math.sin(t / 900);
+    const scale = 1 + ui.level * 0.42 + pulse;
+    octx.clearRect(0, 0, w, h);
+
+    const halo = octx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 2.1);
+    halo.addColorStop(0, rgba(0.32 + ui.level * 0.4 + flash * 0.3));
+    halo.addColorStop(0.35, rgba(0.07));
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    octx.fillStyle = halo; octx.fillRect(0, 0, w, h);
+
+    octx.save(); octx.translate(cx, cy);
+    // spectrum ring
+    for (let i = 0; i < SPEC; i++) {
+      const target = ui.level * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + t / 140))) + (busy ? 0.08 * (1 + Math.sin(i / 3 + t / 120)) : 0.02);
+      spec[i] += (target - spec[i]) * 0.3;
+      const a = (i / SPEC) * Math.PI * 2 - Math.PI / 2, r1 = R * 1.5, r2 = r1 + 4 + spec[i] * R * 0.55;
+      octx.strokeStyle = rgba(0.25 + spec[i] * 1.5); octx.lineWidth = 2;
+      octx.beginPath(); octx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); octx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); octx.stroke();
+    }
+    // rings
+    const rings = [[1.32, 0.00025, [2, 9], 0.4, 1.2], [1.42, -0.00016, [26, 12], 0.25, 1.2], [2.08, 0.0001, [1, 6], 0.45, 3], [2.25, -0.00006, [60, 30, 4, 30], 0.2, 1]];
+    for (const [k, speed, dash, a, lw] of rings) {
+      octx.save(); octx.rotate(t * speed * (busy ? 4 : 1));
+      octx.setLineDash(dash); octx.strokeStyle = rgba(a); octx.lineWidth = lw;
+      octx.beginPath(); octx.arc(0, 0, R * k, 0, Math.PI * 2); octx.stroke(); octx.restore();
+    }
+    octx.setLineDash([]);
+    // orbiting arcs
+    octx.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      const a0 = t * 0.0007 * (i % 2 ? -1.3 : 1) + i * 2.1;
+      octx.strokeStyle = rgba(0.75); octx.shadowColor = rgba(1); octx.shadowBlur = 10;
+      octx.beginPath(); octx.arc(0, 0, R * 1.95, a0, a0 + 0.45); octx.stroke();
+    }
+    octx.shadowBlur = 0;
+    // tick ring
+    for (let i = 0; i < 144; i++) {
+      const a = (i / 144) * Math.PI * 2, long = i % 12 === 0;
+      const r1 = R * 2.4, r2 = r1 + (long ? 11 : 4);
+      octx.strokeStyle = rgba(long ? 0.55 : 0.16); octx.lineWidth = 1;
+      octx.beginPath(); octx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); octx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); octx.stroke();
+    }
+    // scan sweep
+    const sa = (t / 2200) % (Math.PI * 2);
+    const g = octx.createConicGradient ? octx.createConicGradient(sa, 0, 0) : null;
+    if (g) {
+      g.addColorStop(0, rgba(0.16)); g.addColorStop(0.08, rgba(0)); g.addColorStop(1, rgba(0));
+      octx.fillStyle = g; octx.beginPath(); octx.arc(0, 0, R * 2.38, 0, Math.PI * 2); octx.fill();
+    }
+    octx.restore();
+
+    // particle sphere
+    octx.globalCompositeOperation = "lighter";
+    const ry = t * 0.00032 * (busy ? 3 : 1), rx = 0.35 + Math.sin(t * 0.0002) * 0.15;
+    const cyr = Math.cos(ry), syr = Math.sin(ry), cxr = Math.cos(rx), sxr = Math.sin(rx);
+    for (const p of pts) {
+      let [x, y, z, ph] = p;
+      const wob = 1 + Math.sin(t * 0.003 + ph) * (0.018 + ui.level * 0.2);
+      x *= wob; y *= wob; z *= wob;
+      const x1 = x * cyr - z * syr, z1 = x * syr + z * cyr;
+      const y1 = y * cxr - z1 * sxr, z2 = y * sxr + z1 * cxr;
+      const depth = (z2 + 1.4) / 2.4;
+      octx.fillStyle = rgba(0.1 + depth * 0.75);
+      const s = 0.6 + depth * 1.7;
+      octx.fillRect(cx + x1 * R * scale, cy + y1 * R * scale, s, s);
+    }
+    const core = octx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.6 * scale);
+    core.addColorStop(0, `rgba(255,255,255,${0.5 + ui.level * 0.45 + flash * 0.3})`);
+    core.addColorStop(0.25, rgba(0.35));
+    core.addColorStop(1, "rgba(0,0,0,0)");
+    octx.fillStyle = core; octx.beginPath(); octx.arc(cx, cy, R * 0.65 * scale, 0, Math.PI * 2); octx.fill();
+    octx.globalCompositeOperation = "source-over";
+  }
+
+  // oscilloscope
+  const scope = $("scope"), sctx = fit(scope);
+  const micHist = new Float32Array(90), outHist = new Float32Array(90);
+  let lastScope = 0;
+  function drawScope(t) {
+    if (t - lastScope < 40) return;
+    lastScope = t;
+    micHist.copyWithin(0, 1); micHist[micHist.length - 1] = ui.mic;
+    outHist.copyWithin(0, 1); outHist[outHist.length - 1] = ui.out;
+    const w = scope.clientWidth, h = scope.clientHeight, mid = h / 2;
+    sctx.clearRect(0, 0, w, h);
+    sctx.strokeStyle = "rgba(56,189,248,0.08)"; sctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 22) { sctx.beginPath(); sctx.moveTo(x, 0); sctx.lineTo(x, h); sctx.stroke(); }
+    sctx.beginPath(); sctx.moveTo(0, mid); sctx.lineTo(w, mid); sctx.stroke();
+    const wave = (hist, color, phase) => {
+      sctx.strokeStyle = color; sctx.lineWidth = 1.6; sctx.shadowColor = color; sctx.shadowBlur = 8;
+      sctx.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const idx = Math.min(hist.length - 1, Math.floor((x / w) * hist.length));
+        const amp = Math.min(1, hist[idx] * 1.8) * (mid - 4) + 1.2;
+        const y = mid + Math.sin(x * 0.09 + t / 90 + phase) * Math.sin(x * 0.023 + t / 400) * amp;
+        x === 0 ? sctx.moveTo(x, y) : sctx.lineTo(x, y);
+      }
+      sctx.stroke(); sctx.shadowBlur = 0;
+    };
+    wave(micHist, "rgba(52,211,153,0.9)", 0);
+    wave(outHist, "rgba(34,211,238,0.9)", 2);
+    const db = (v) => (v > 0.002 ? `${Math.round(20 * Math.log10(v))} dB` : "-∞ dB");
+    $("db-mic").textContent = db(ui.mic); $("db-out").textContent = db(ui.out);
+  }
+
+  // radar
+  const radar = $("radar"), rctx = fit(radar);
+  const blips = [];
+  const TOOLCOL = { Bash: "#fbbf24", PowerShell: "#fbbf24", Read: "#38bdf8", Glob: "#38bdf8", Grep: "#38bdf8",
+                    Edit: "#a78bfa", Write: "#a78bfa", WebSearch: "#34d399", WebFetch: "#34d399" };
+  function addBlip(name) {
+    blips.push({ a: Math.random() * Math.PI * 2, r: 0.3 + Math.random() * 0.62, born: performance.now(), name, c: TOOLCOL[name] || "#e2e8f0" });
+    if (blips.length > 14) blips.shift();
+  }
+  const hashAngle = (id) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 3600) / 3600 * Math.PI * 2; };
+  function drawContacts(cx, cy, R, t) {
+    for (const s of sessions) {
+      const a = hashAngle(s.id);
+      const r = 0.18 + 0.78 * Math.min(1, Math.log10(s.age_s + 10) / Math.log10(6 * 3600));
+      const x = cx + Math.cos(a) * r * R, y = cy + Math.sin(a) * r * R;
+      const c = s.status === "working" ? "#34d399" : s.status === "waiting" ? "#fbbf24" : "#5a809c";
+      if (s.status === "working") {
+        const p = (t / 1200) % 1;
+        rctx.strokeStyle = c; rctx.globalAlpha = 1 - p;
+        rctx.beginPath(); rctx.arc(x, y, 3 + p * 12, 0, Math.PI * 2); rctx.stroke(); rctx.globalAlpha = 1;
+      }
+      rctx.fillStyle = c; rctx.shadowColor = c; rctx.shadowBlur = s.status === "idle" ? 0 : 8;
+      rctx.beginPath(); rctx.arc(x, y, s.jarvis ? 3.4 : 2.4, 0, Math.PI * 2); rctx.fill(); rctx.shadowBlur = 0;
+    }
+  }
+  function drawRadar(t) {
+    const w = radar.clientWidth, h = radar.clientHeight, cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 6;
+    rctx.clearRect(0, 0, w, h);
+    rctx.strokeStyle = "rgba(56,189,248,0.22)"; rctx.lineWidth = 1;
+    for (const k of [0.33, 0.66, 1]) { rctx.beginPath(); rctx.arc(cx, cy, R * k, 0, Math.PI * 2); rctx.stroke(); }
+    rctx.beginPath(); rctx.moveTo(cx - R, cy); rctx.lineTo(cx + R, cy); rctx.moveTo(cx, cy - R); rctx.lineTo(cx, cy + R); rctx.stroke();
+    const speed = ui.state === "working" ? 900 : 2600;
+    const sa = (t / speed) % (Math.PI * 2);
+    if (rctx.createConicGradient) {
+      const g = rctx.createConicGradient(sa - 0.9, cx, cy);
+      g.addColorStop(0, "rgba(56,189,248,0)"); g.addColorStop(0.14, rgba(0.35)); g.addColorStop(0.142, "rgba(0,0,0,0)");
+      rctx.fillStyle = g; rctx.beginPath(); rctx.arc(cx, cy, R, 0, Math.PI * 2); rctx.fill();
+    }
+    rctx.strokeStyle = rgba(0.9); rctx.beginPath(); rctx.moveTo(cx, cy); rctx.lineTo(cx + Math.cos(sa) * R, cy + Math.sin(sa) * R); rctx.stroke();
+    drawContacts(cx, cy, R, t);
+    rctx.font = "9px JetBrains Mono, monospace";
+    for (const b of blips) {
+      const age = (performance.now() - b.born) / 1000;
+      const alpha = Math.max(0.15, 1 - age / 25);
+      const x = cx + Math.cos(b.a) * b.r * R, y = cy + Math.sin(b.a) * b.r * R;
+      const ping = age < 1.2 ? (age / 1.2) : 1;
+      if (age < 1.2) { rctx.strokeStyle = b.c; rctx.globalAlpha = 1 - ping; rctx.beginPath(); rctx.arc(x, y, 3 + ping * 14, 0, Math.PI * 2); rctx.stroke(); }
+      rctx.globalAlpha = alpha; rctx.fillStyle = b.c; rctx.shadowColor = b.c; rctx.shadowBlur = 8;
+      rctx.beginPath(); rctx.arc(x, y, 2.6, 0, Math.PI * 2); rctx.fill(); rctx.shadowBlur = 0;
+      rctx.globalAlpha = 1;
+    }
+  }
+
+  function frame(t) {
+    const target = hexToRgb(COLORS[ui.state] || COLORS.idle);
+    col = col.map((c, i) => c + (target[i] - c) * 0.06);
+    const live = ui.state === "speaking" ? ui.out : (ui.state === "listening" ? ui.mic : 0);
+    ui.level += (live - ui.level) * 0.25;
+    ui.out *= 0.92;
+    drawOrb(t); drawScope(t); drawRadar(t);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- demo mode (?demo): scripted events, clearly tagged ----------
+  async function demo() {
+    $("demo-tag").style.display = "block";
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const now = () => Date.now() / 1000;
+    const emit = (ev) => handle({ ts: now(), ...ev });
+    let speakT = null;
+    const talk = async (text, ms) => {
+      emit({ type: "state", state: "speaking" }); emit({ type: "jarvis", text });
+      speakT = setInterval(() => { ui.out = 0.25 + Math.random() * 0.55; }, 60);
+      await wait(ms); clearInterval(speakT); ui.out = 0;
+    };
+    const listen = async (text) => {
+      emit({ type: "state", state: "listening" });
+      const words = text.split(" ");
+      const micT = setInterval(() => { ui.mic = 0.2 + Math.random() * 0.6; }, 60);
+      for (let i = 1; i <= words.length; i++) { emit({ type: "partial", text: words.slice(0, i).join(" ") }); await wait(170); }
+      clearInterval(micT); ui.mic = 0;
+      emit({ type: "user", text });
+      emit({ type: "route", kind: "stt", provider: "meta", model: "muse-voice-transcribe-1.0", region: "eu-central-1", ms: 212 });
+    };
+    const demoBoards = {
+      stt: [{ provider: "meta", model: "muse-voice-transcribe-1.0", latency_ms: 301 }, { provider: "assemblyai", model: "assemblyai-stt-3-7-realtime-agent", latency_ms: 478 }, { provider: "soniox", model: "stt-rt-v6", latency_ms: 555 }],
+      llm: [{ provider: "hopper", model: "gemma-4-31b", latency_ms: 126 }, { provider: "together", model: "deepseek-ai/DeepSeek-V4.1-Flash", latency_ms: 157 }, { provider: "baseten", model: "deepseek-ai/DeepSeek-V4.1-Flash", latency_ms: 163 }],
+      tts: [{ provider: "nari", model: "qwen3-tts-fast", latency_ms: 37 }, { provider: "inworld", model: "inworld-tts-2-flash", latency_ms: 43 }, { provider: "paxa", model: "paxa-tts-flash-v2", latency_ms: 45 }],
+    };
+    const demoAgents = (tick) => ({ working: 2, waiting: 1, sessions: [
+      { id: "a1", title: "Refactor checkout flow", project: "shop-web", branch: "feat/checkout", age_s: 3, status: "working", tool: "Edit", detail: "src/checkout/Payment.tsx", jarvis: false },
+      { id: "a2", title: "Fix flaky e2e tests", project: "api", branch: "fix/e2e", age_s: 9, status: "working", tool: "Bash", detail: tick % 2 ? "pnpm test --filter e2e" : "git diff --stat", jarvis: false },
+      { id: "a3", title: "Open GitHub pull requests", project: "Github Projects", branch: "", age_s: 40, status: "waiting", tool: null, detail: null, jarvis: true },
+      { id: "a4", title: "Write release notes", project: "docs", branch: "main", age_s: 1500, status: "idle", tool: null, detail: null, prompt: "Draft notes for v2.3", jarvis: false },
+    ] });
+    let agentTick = 0;
+    setInterval(() => emit({ type: "agents", ...demoAgents(agentTick++) }), 3000);
+    handle({ type: "hello", state: "idle", started_at: now() - 754, routes: {}, stats: { tasks: 3, cost_usd: 0.41 },
+             leaderboard: { boards: demoBoards, language: "en", tts_pin: { provider: "cartesia", model: "sonic-3.6" } }, agents: demoAgents(0),
+             vitals: { cpu: 18, ram: 57, disk_free_gb: 73.1, disk_pct: 91, disk_name: "D:", net_kbps: 84, procs: 241 },
+             log: [], config: { agent_model: "claude-opus-5-5", fast_model: "auto:latency", language: "en", hotkey: "f9",
+                                workspace: "D:\\Github Projects\\jarvis", voice_ready: true } });
+    setInterval(() => emit({ type: "vitals", cpu: 10 + Math.round(Math.random() * 30), ram: 56 + Math.round(Math.random() * 4),
+                             disk_free_gb: 73.1, disk_pct: 91, disk_name: "D:", net_kbps: Math.round(Math.random() * 900), procs: 241 }), 2000);
+    await wait(3200);
+    while (true) {
+      await listen("Jarvis, open my GitHub pull requests and tell me what needs review.");
+      emit({ type: "state", state: "thinking" }); await wait(420);
+      emit({ type: "route", kind: "llm", provider: "baseten", model: "deepseek-ai/DeepSeek-V4.1-Flash", region: "eu-central-1", ms: 238 });
+      emit({ type: "route", kind: "tts", provider: "cartesia", model: "sonic-3.6", region: "eu-central-1", ms: 141 });
+      emit({ type: "stats", last_latency_ms: 684 });
+      await talk("On it.", 700);
+      emit({ type: "state", state: "working" });
+      emit({ type: "task", status: "started", text: "Open GitHub pull requests and summarize which ones need review" });
+      const tools = [["PowerShell", 'Start-Process "https://github.com/pulls/review-requested"'], ["WebFetch", "https://api.github.com/search/issues?q=review-requested"],
+                     ["Bash", "gh pr list --search review-requested:@me --json title,repository"], ["Read", "D:\\Github Projects\\jarvis\\README.md"],
+                     ["Grep", "TODO|FIXME in jarvis/"]];
+      for (const [name, detail] of tools) { emit({ type: "tool", name, detail }); await wait(900 + Math.random() * 700); }
+      emit({ type: "task", status: "done", text: "", seconds: 6.4 });
+      emit({ type: "stats", tasks: Number($("st-tasks").textContent) + 1, cost_usd: Number($("st-cost").textContent.slice(1)) + 0.07 });
+      await talk("Two pull requests need your review: the HUD polish in jarvis and a docs fix in your website repo. I opened the list in your browser.", 5200);
+      emit({ type: "state", state: "idle" });
+      await wait(4000);
+    }
+  }
+
+  if (DEMO) $("wall-link").href = "/agents?demo";
+  if (DEMO) { handle({ type: "state", state: "booting" }); demo(); } else connect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+claude-agent-sdk>=0.2.189
+websockets>=17
+openai>=3.60
+sounddevice>=0.5
+numpy>=2
+keyboard>=0.13
+python-dotenv>=1.2
+aiohttp>=3.14
+psutil>=7
+openwakeword>=0.6
