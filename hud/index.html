@@ -416,9 +416,9 @@
     if (ui.state === "idle") $("state-sub").textContent = SUBS.idle;
   }
 
-  // TODO: show the live state in the browser tab title too, e.g. "JARVIS · LISTENING".
   function setState(s) {
     ui.state = s;
+    document.title = `JARVIS · ${String(s).toUpperCase()}`;
     const c = COLORS[s] || COLORS.idle;
     $("state").textContent = s.toUpperCase();
     $("state").style.color = c;

@@ -21,6 +21,18 @@ WINDOW_S = int(os.environ.get("JARVIS_AGENTS_WINDOW_MIN", "360")) * 60   # how f
 ONLY = [p.strip().lower() for p in os.environ.get("JARVIS_AGENTS_ONLY", "").split(",") if p.strip()]
 
 
+def ago(age_s: float) -> str:
+    """Speakable age: "just now", "1 minute ago", "5 minutes ago", "2 hours ago", "3 days ago"."""
+    age_s = max(0, int(age_s))
+    if age_s < 60:
+        return "just now"
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if age_s >= size:
+            n = age_s // size
+            return f"{n} {unit}{'' if n == 1 else 's'} ago"
+    return "just now"
+
+
 def _tail_entries(path: Path, max_bytes: int = 80_000) -> list[dict[str, Any]]:
     with open(path, "rb") as fh:
         fh.seek(0, 2)
@@ -154,9 +166,7 @@ class AgentWatcher:
             return "No Claude Code sessions were active in the last few hours."
         lines = []
         for r in self.snapshot[:10]:
-            mins = r["age_s"] // 60
-            # TODO: speak naturally: "1 minute ago", "5 minutes ago", "2 hours ago" instead of "N min ago".
-            when = "now" if r["age_s"] < 60 else f"{mins} min ago"
+            when = ago(r["age_s"])
             doing = f"; last action {r['tool']} {r['detail'] or ''}".rstrip() if r["tool"] else ""
             who = " (Jarvis's own hands)" if r["jarvis"] else ""
             lines.append(f"- [{r['status']}] {r['title']}{who} in {r['project'] or 'unknown folder'}, {when}{doing}")

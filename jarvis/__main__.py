@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from . import config
+from . import __version__, config
 from .app import Jarvis
 from .events import Bus
 
@@ -150,7 +150,7 @@ def main() -> None:
     parser.add_argument("--selftest", action="store_true", help="check Speko STT/TTS/LLM and exit")
     parser.add_argument("--no-browser", action="store_true", help="don't open the HUD automatically")
     parser.add_argument("--mics", action="store_true", help="list microphones for JARVIS_MIC and exit")
-    # TODO: add a --version flag that prints jarvis.__version__ and exits.
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args()
     if sys.platform == "win32":
         sys.stdout.reconfigure(encoding="utf-8")
@@ -162,6 +162,9 @@ def main() -> None:
         if args.selftest:
             sys.exit(asyncio.run(selftest()))
         asyncio.run(serve(open_browser=not args.no_browser))
+    except config.ConfigError as e:
+        print(f"jarvis: config error: {e}", file=sys.stderr)
+        sys.exit(2)
     except KeyboardInterrupt:
         pass
 

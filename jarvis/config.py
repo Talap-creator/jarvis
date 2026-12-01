@@ -50,6 +50,21 @@ def _env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or "").strip() or default
 
 
+class ConfigError(ValueError):
+    """A setting in the environment or .env is invalid."""
+
+
+def _port(raw: str) -> int:
+    """Parse JARVIS_PORT; only unprivileged TCP ports (1024-65535) are allowed."""
+    try:
+        port = int(raw)
+    except ValueError:
+        raise ConfigError(f"JARVIS_PORT must be a whole number between 1024 and 65535, got {raw!r}") from None
+    if not 1024 <= port <= 65535:
+        raise ConfigError(f"JARVIS_PORT must be between 1024 and 65535, got {port}")
+    return port
+
+
 def load() -> Settings:
     return Settings(
         speko_key=_env("SPEKO_API_KEY"),
@@ -66,6 +81,5 @@ def load() -> Settings:
         # 0.35: real accented "Hey Jarvis" scored 0.38-0.59 in testing; ordinary speech stays under 0.3
         wake_threshold=float(_env("JARVIS_WAKE_THRESHOLD", "0.35")),
         host=_env("JARVIS_HOST", "127.0.0.1"),
-        # TODO: reject a JARVIS_PORT outside 1024-65535 with a clear error message.
-        port=int(_env("JARVIS_PORT", "8765")),
+        port=_port(_env("JARVIS_PORT", "8765")),
     )
