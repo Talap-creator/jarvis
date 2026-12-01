@@ -70,6 +70,7 @@ route llm: baseten/deepseek-ai/DeepSeek-V4.1-Flash (eu-central-1, 728 ms)
 The HUD opens at **http://127.0.0.1:8765**. After the boot sequence the log says `wake word armed: say "hey jarvis"`.
 
 - **Hands-free:** say "Hey Jarvis", wait for the chime (or just keep talking), say the request, then pause.
+- **Conversation:** after each reply Jarvis keeps listening for ~8 seconds, so follow-ups need no wake word. Silence ends the conversation.
 - **Push-to-talk:** hold **F9** (works in any window) or **SPACE** in the HUD, speak, release.
 - **Type:** the command bar at the bottom of the HUD.
 - **Stop:** start talking over it, press **Esc**, click **STOP**, or say "stop".
@@ -94,7 +95,7 @@ Restart Jarvis after changing `.env`. Start two or three Claude Code sessions in
 | Symptom | Fix |
 |---|---|
 | Log says **heard nothing**, the AUDIO waveform is flat | The mic is muted or the wrong device. Check the mute button on the headset and *Settings → System → Sound → Input*. Run `python -m jarvis --mics` and set `JARVIS_MIC` |
-| "Hey Jarvis" doesn't trigger | Check the waveform moves when you talk. Speak a little louder; lower `JARVIS_WAKE_THRESHOLD` to `0.35`. While Jarvis is talking, only a confident "Hey Jarvis" interrupts him (echo guard) |
+| "Hey Jarvis" doesn't trigger | Check the waveform moves when you talk. The HUD log prints `"hey jarvis" heard (0.xx)` on every trigger; with a strong accent lower `JARVIS_WAKE_THRESHOLD` to `0.3`. While Jarvis is talking, only a confident "Hey Jarvis" interrupts him (echo guard) |
 | It triggers by itself | Raise `JARVIS_WAKE_THRESHOLD` to `0.7`, or use a headset |
 | Red banner **Voice is off** | `SPEKO_API_KEY` is missing or malformed in `.env`; restart after fixing |
 | Agent says **Failed to authenticate** | `ANTHROPIC_API_KEY` is missing or invalid |

@@ -47,15 +47,17 @@ class Jarvis:
         self._tasks: set[asyncio.Task] = set()
         self._state = "booting"
         self.wake_ready = False
+        self._conversation = False       # inside a voice conversation: listen again after each reply
         self.wake_detector: Any = None
 
     # ---- lifecycle -------------------------------------------------------
     async def start(self) -> None:
         try:
             self.mic = Mic(self.loop, lambda lvl: self.bus.emit("level", source="mic", value=round(lvl, 3)),
-                           device=self.s.mic)
+                           device=self.s.mic, agc=self.s.mic_agc)
             self.player = Player(lambda lvl: self._on_out_level(lvl), self.loop)
             self.bus.log_line(f"mic: {self.mic.name}")
+            self.mic.on_endpoint = self.ptt_up    # hands-free turns end on a pause
         except Exception as exc:  # no audio device: HUD text input still works
             self.bus.log_line(f"audio unavailable: {exc}", "error")
         if not self.s.has_speko:
@@ -119,6 +121,7 @@ class Jarvis:
             return
         self.mic.on_frame = self.wake_detector.feed
         self.mic.on_endpoint = self.ptt_up
+        self.wake_detector.on_peak = lambda p: call(lambda: self.bus.emit("wake_peak", score=round(p, 3)))
 
     def _wake_suppressed(self, score: float) -> bool:
         """While Jarvis is talking, his own voice from the speakers reaches the mic, so only a confident
@@ -132,8 +135,10 @@ class Jarvis:
             return
         self.barge_in()
         self.bus.emit("wake", score=round(score, 3))
+        self.bus.log_line(f'"hey jarvis" heard ({score:.2f}), listening')
         if self.player:
             self.player.chime()
+        self._conversation = True
         self.mic.start_recording(handsfree=True)
         self.set_state("listening")
         self._listen_task = self._spawn(self._listen())
@@ -209,9 +214,14 @@ class Jarvis:
         if not self.mic or not self.s.has_speko or self.mic.recording:
             return
         self.barge_in()
+        self._conversation = True
         self.mic.start_recording()
         self.set_state("listening")
         self._listen_task = self._spawn(self._listen())
+
+    def end_conversation(self) -> None:
+        """Typed commands don't open a listening window afterwards."""
+        self._conversation = False
 
     def mark_turn_end(self) -> None:
         """Start the voice-to-voice latency clock (end of the user's turn)."""
@@ -237,7 +247,7 @@ class Jarvis:
         if self.player:
             self.player.clear()
 
-    async def _listen(self) -> None:
+    async def _listen(self, followup: bool = False) -> None:
         assert self.mic
         self._partial, self._spec = "", None
         try:
@@ -258,7 +268,14 @@ class Jarvis:
             gate.set_result(False)                # heard something else: drop the guess
             self.bus.emit("spec_miss", guess=guess, final=text)
         if not text:
-            self.bus.log_line("heard nothing")
+            if followup:
+                # Silence ends the conversation ("Hey Jarvis" starts a new one), unless the hands are still
+                # working: then the next window opens after the result is spoken.
+                if not self.hands.busy:
+                    self._conversation = False
+                    self.bus.emit("conversation_end")
+            else:
+                self.bus.log_line("heard nothing")
             self._settle()
             return
         await self.handle(text)
@@ -384,7 +401,8 @@ class Jarvis:
 
     async def _confirm(self, command: str) -> bool:
         self._pending_confirm = self.loop.create_future()
-        self.say("This one needs your OK. Hold the talk key and say yes or no.")
+        self._conversation = True                 # the answer can come hands-free, right after the question
+        self.say("This one needs your OK, sir. Yes or no?")
         try:
             return await asyncio.wait_for(self._pending_confirm, timeout=60)
         except asyncio.TimeoutError:
@@ -425,3 +443,18 @@ class Jarvis:
             finally:
                 self._speaking = None
                 self._settle()
+            if self._speech.empty():
+                self._spawn(self._follow_up())
+
+    async def _follow_up(self) -> None:
+        """Conversation mode: after a spoken reply, keep the mic open for a while so the user can
+        just keep talking — no "Hey Jarvis", no key. Silence closes the window quietly."""
+        if not (self._conversation and self.s.followup_s > 0 and self.mic and self.s.has_speko):
+            return
+        await asyncio.sleep(0.35)                 # let the last word ring out of the speakers
+        if self.mic.recording or self._speaking or not self._speech.empty():
+            return
+        self.mic.start_recording(handsfree=True, no_speech_s=self.s.followup_s, preroll=False)
+        self.bus.emit("followup", seconds=self.s.followup_s)
+        self.set_state("listening")
+        self._listen_task = self._spawn(self._listen(followup=True))

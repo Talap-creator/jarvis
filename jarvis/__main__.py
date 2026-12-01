@@ -49,6 +49,7 @@ def build_web(jarvis: Jarvis, bus: Bus, settings: config.Settings) -> web.Applic
                     jarvis.ptt_down() if data.get("down") else jarvis.ptt_up()
                 elif data.get("type") == "text" and data.get("text", "").strip():
                     jarvis.barge_in()
+                    jarvis.end_conversation()
                     jarvis.mark_turn_end()
                     asyncio.create_task(jarvis.handle(data["text"].strip()))
                 elif data.get("type") == "stop":

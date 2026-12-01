@@ -33,6 +33,7 @@ def _detector(model_name: str, threshold: float, frames: "mp.Queue[bytes]", even
     events.put(("ready",))
     buf = np.empty(0, dtype=np.int16)
     quiet_until = 0.0
+    peak, peak_t = 0.0, time.monotonic()
     while True:
         pcm = frames.get()
         if pcm is None:
@@ -42,6 +43,11 @@ def _detector(model_name: str, threshold: float, frames: "mp.Queue[bytes]", even
             frame, buf = buf[:FRAME], buf[FRAME:]
             score = max(model.predict(frame).values())
             now = time.monotonic()
+            peak = max(peak, score)
+            if now - peak_t >= 1.0:                         # near-miss telemetry for tuning the threshold
+                if peak >= 0.02:
+                    events.put(("peak", float(peak)))
+                peak, peak_t = 0.0, now
             if score >= threshold and now >= quiet_until:
                 quiet_until = now + 2.0                     # one trigger per phrase
                 model.reset()
@@ -63,6 +69,7 @@ class WakeWord:
         self._proc.start()
         self._on_wake, self._suppressed = on_wake, suppressed
         self._on_ready, self._on_error = on_ready, on_error
+        self.on_peak: Callable[[float], None] | None = None
         threading.Thread(target=self._listen, name="wake-events", daemon=True).start()
 
     def feed(self, pcm: bytes) -> None:
@@ -81,13 +88,18 @@ class WakeWord:
                     self._on_error(f"wake-word process exited (code {self._proc.exitcode})")
                     return
                 continue
-            if event[0] == "ready":
-                self._on_ready()
-            elif event[0] == "error":
-                self._on_error(event[1])
-                return
-            elif event[0] == "wake" and not self._suppressed(event[1]):
-                self._on_wake(event[1])
+            try:
+                if event[0] == "ready":
+                    self._on_ready()
+                elif event[0] == "error":
+                    self._on_error(event[1])
+                    return
+                elif event[0] == "wake" and not self._suppressed(event[1]):
+                    self._on_wake(event[1])
+                elif event[0] == "peak" and self.on_peak:
+                    self.on_peak(event[1])
+            except Exception as exc:  # noqa: BLE001 - a bad callback must never stop wake detection
+                print(f"wake-events: {type(exc).__name__}: {exc}", flush=True)
 
     def close(self) -> None:
         self._proc.terminate()          # the detector holds no state worth a graceful shutdown

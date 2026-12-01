@@ -26,6 +26,8 @@ class Settings:
     fast_model: str        # Speko Router model for instant replies
     tts: str               # "provider/model/voice" to pin Jarvis's voice, or "auto"
     mic: str | None        # input device: index or part of its name (default: system default)
+    mic_agc: bool          # automatic gain for quiet microphones
+    followup_s: float      # conversation mode: listen this long after each reply (0 = off)
     wake: str              # openWakeWord model name ("hey_jarvis"), or "off"
     wake_threshold: float
     host: str
@@ -58,8 +60,11 @@ def load() -> Settings:
         fast_model=_env("JARVIS_FAST_MODEL", "auto:latency"),
         tts=_env("JARVIS_TTS", DEFAULT_TTS),
         mic=_env("JARVIS_MIC") or None,
+        mic_agc=_env("JARVIS_MIC_AGC", "on").lower() not in ("off", "0", "false", "no"),
+        followup_s=float(_env("JARVIS_FOLLOWUP_S", "8")),
         wake=_env("JARVIS_WAKE", "hey_jarvis"),
-        wake_threshold=float(_env("JARVIS_WAKE_THRESHOLD", "0.5")),
+        # 0.35: real accented "Hey Jarvis" scored 0.38-0.59 in testing; ordinary speech stays under 0.3
+        wake_threshold=float(_env("JARVIS_WAKE_THRESHOLD", "0.35")),
         host=_env("JARVIS_HOST", "127.0.0.1"),
         port=int(_env("JARVIS_PORT", "8765")),
     )

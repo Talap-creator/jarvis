@@ -589,6 +589,8 @@
       case "state": setState(ev.state); break;
       case "wake_ready": setWake(ev); break;
       case "wake": flash = 1.6; $("state-sub").textContent = "wake word heard · listening"; break;
+      case "followup": $("state-sub").textContent = "go on, I'm listening"; break;
+      case "conversation_end": if (ui.state === "idle") $("state-sub").textContent = SUBS.idle; break;
       case "route": setRoute(ev); break;
       case "tts_first_audio": $("board-tts").querySelector(".ms").textContent = `${ev.ms} ms`; break;
       case "leaderboard": setLeaderboard(ev); break;

@@ -50,16 +50,21 @@ class Mic:
     SILENCE_END_S = 0.7          # hands-free: this much quiet after speech ends the turn
     NO_SPEECH_S = 5.0            # hands-free: give up if nothing is said
     MAX_TURN_S = 25.0
+    AGC_TARGET = 0.3             # speech level to aim for (rms / 6000)
+    MAX_GAIN = 8.0
 
     def __init__(self, loop: asyncio.AbstractEventLoop, on_level: Callable[[float], None],
-                 device: str | None = None) -> None:
+                 device: str | None = None, agc: bool = True) -> None:
         self._loop = loop
         self._on_level = on_level
+        self.agc = agc
+        self._peak = 0.0
         self._queue: asyncio.Queue[bytes | None] | None = None
         self.on_frame: Callable[[bytes], None] | None = None
         self.on_endpoint: Callable[[], None] | None = None
         self._preroll: deque[bytes] = deque(maxlen=self.PREROLL_BLOCKS)
         self._handsfree = False
+        self._no_speech_s = self.NO_SPEECH_S
         self._noise = 0.02
         self._vad_started = self._vad_last_voice = self._vad_t0 = 0.0
         self._stream = sd.RawInputStream(
@@ -69,8 +74,21 @@ class Mic:
         self.name = sd.query_devices(self._stream.device)["name"]
         self._stream.start()
 
+    def _agc(self, data: bytes) -> bytes:
+        """Automatic gain: bring quiet microphones up to a speech level the wake word and STT like.
+        Instant attack (a loud frame lowers the gain on that same frame), ~2 s release."""
+        raw = _rms(data)
+        self._peak = max(self._peak * 0.985, raw)
+        gain = min(self.MAX_GAIN, max(1.0, self.AGC_TARGET / max(self._peak, 0.004)))
+        if gain <= 1.05:
+            return data
+        a = np.frombuffer(data, dtype=np.int16).astype(np.float32) * gain
+        return np.clip(a, -32768, 32767).astype(np.int16).tobytes()
+
     def _callback(self, indata, frames, time_info, status) -> None:  # audio thread
         data = bytes(indata)
+        if self.agc:
+            data = self._agc(data)
         level = _rms(data)
         self._loop.call_soon_threadsafe(self._on_level, level)
         q = self._queue
@@ -88,24 +106,27 @@ class Mic:
         now = time.monotonic()
         if now - self._vad_t0 < 0.3:
             return                    # the "listening" chime is still ringing in the room
-        if level > max(0.05, self._noise * 3):
+        if level > max(0.03, self._noise * 4):
             self._vad_last_voice = now
             if not self._vad_started:
                 self._vad_started = now
         done = (
             (self._vad_started and now - self._vad_last_voice > self.SILENCE_END_S)
-            or (not self._vad_started and now - self._vad_t0 > self.NO_SPEECH_S)
+            or (not self._vad_started and now - self._vad_t0 > self._no_speech_s)
             or now - self._vad_t0 > self.MAX_TURN_S
         )
         if done and self.on_endpoint:
             self._handsfree = False
             self._loop.call_soon_threadsafe(self.on_endpoint)
 
-    def start_recording(self, handsfree: bool = False) -> None:
+    def start_recording(self, handsfree: bool = False, no_speech_s: float | None = None,
+                        preroll: bool = True) -> None:
         q: asyncio.Queue[bytes | None] = asyncio.Queue()
         if handsfree:
-            for block in self._preroll:      # the words right after "Hey Jarvis" may already be in here
-                q.put_nowait(block)
+            if preroll:
+                for block in self._preroll:  # the words right after "Hey Jarvis" may already be in here
+                    q.put_nowait(block)
+            self._no_speech_s = no_speech_s or self.NO_SPEECH_S
             self._vad_t0 = time.monotonic()
             self._vad_started = self._vad_last_voice = 0.0
             self._handsfree = True

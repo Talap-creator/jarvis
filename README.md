@@ -143,6 +143,7 @@ Then check the voice stack end to end (synthesizes a sentence, transcribes it ba
 | Action | How |
 |---|---|
 | Talk, hands-free | Say **"Hey Jarvis"**, then the request; a chime confirms, a pause ends the turn |
+| Keep talking | After each reply Jarvis listens for ~8 s more — just continue, no wake word; silence ends the conversation |
 | Talk, push-to-talk | Hold **F9** anywhere, or **SPACE** / click the orb in the HUD |
 | Type | Command bar at the bottom of the HUD |
 | Interrupt | Start talking, press **Esc**, click **STOP**, or say "stop" |
@@ -157,7 +158,9 @@ Everything lives in `.env` (see [.env.example](.env.example)):
 | Variable | Default | |
 |---|---|---|
 | `JARVIS_LANGUAGE` | `en` | speech language hint (`en`, `ru`, …) |
-| `JARVIS_WAKE` / `JARVIS_WAKE_THRESHOLD` | `hey_jarvis` / `0.5` | wake word model, or `off` |
+| `JARVIS_WAKE` / `JARVIS_WAKE_THRESHOLD` | `hey_jarvis` / `0.35` | wake word model, or `off` |
+| `JARVIS_FOLLOWUP_S` | `8` | conversation mode: listen this long after each reply (`0` = off) |
+| `JARVIS_MIC_AGC` | `on` | automatic gain for quiet microphones |
 | `JARVIS_HOTKEY` | `f9` | global push-to-talk key |
 | `JARVIS_MIC` | system default | microphone index or name part (`python -m jarvis --mics`) |
 | `JARVIS_TTS` | Cartesia Sonic 3.6, British male | `provider/model/voice`, or `auto` |
