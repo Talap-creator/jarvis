@@ -155,6 +155,7 @@ class AgentWatcher:
         lines = []
         for r in self.snapshot[:10]:
             mins = r["age_s"] // 60
+            # TODO: speak naturally: "1 minute ago", "5 minutes ago", "2 hours ago" instead of "N min ago".
             when = "now" if r["age_s"] < 60 else f"{mins} min ago"
             doing = f"; last action {r['tool']} {r['detail'] or ''}".rstrip() if r["tool"] else ""
             who = " (Jarvis's own hands)" if r["jarvis"] else ""

@@ -416,6 +416,7 @@
     if (ui.state === "idle") $("state-sub").textContent = SUBS.idle;
   }
 
+  // TODO: show the live state in the browser tab title too, e.g. "JARVIS · LISTENING".
   function setState(s) {
     ui.state = s;
     const c = COLORS[s] || COLORS.idle;
@@ -919,7 +920,7 @@
       emit({ type: "task", status: "started", text: "Open GitHub pull requests and summarize which ones need review" });
       const tools = [["PowerShell", 'Start-Process "https://github.com/pulls/review-requested"'], ["WebFetch", "https://api.github.com/search/issues?q=review-requested"],
                      ["Bash", "gh pr list --search review-requested:@me --json title,repository"], ["Read", "D:\\Github Projects\\jarvis\\README.md"],
-                     ["Grep", "TODO|FIXME in jarvis/"]];
+                     ["Grep", "review-requested in .github/"]];
       for (const [name, detail] of tools) { emit({ type: "tool", name, detail }); await wait(900 + Math.random() * 700); }
       emit({ type: "task", status: "done", text: "", seconds: 6.4 });
       emit({ type: "stats", tasks: Number($("st-tasks").textContent) + 1, cost_usd: Number($("st-cost").textContent.slice(1)) + 0.07 });

@@ -66,5 +66,6 @@ def load() -> Settings:
         # 0.35: real accented "Hey Jarvis" scored 0.38-0.59 in testing; ordinary speech stays under 0.3
         wake_threshold=float(_env("JARVIS_WAKE_THRESHOLD", "0.35")),
         host=_env("JARVIS_HOST", "127.0.0.1"),
+        # TODO: reject a JARVIS_PORT outside 1024-65535 with a clear error message.
         port=int(_env("JARVIS_PORT", "8765")),
     )

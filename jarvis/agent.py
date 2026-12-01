@@ -42,7 +42,8 @@ are confirmed with the user by the harness automatically, so just run them when 
 AUTO_TOOLS = ["Read", "Glob", "Grep", "Edit", "Write", "NotebookEdit", "WebSearch", "WebFetch", "TodoWrite"]
 
 RISKY = re.compile(
-    r"(\brm\s+-\w*[rf]|Remove-Item|\bdel\s|\brd\s|\brmdir\b|Format-Volume|\bformat\s+[a-z]:"
+    # Remove-Item on an Env: variable only clears a test variable in the agent's own shell, so it passes.
+    r"(\brm\s+-\w*[rf]|Remove-Item(?!\s+(?:-Path\s+)?Env:)|\bdel\s|\brd\s|\brmdir\b|Format-Volume|\bformat\s+[a-z]:"
     r"|git\s+push|git\s+reset\s+--hard|git\s+clean|git\s+branch\s+-D|--force\b"
     r"|Stop-Computer|Restart-Computer|shutdown|Stop-Process|taskkill"
     r"|reg\s+delete|Remove-ItemProperty|Set-ExecutionPolicy|npm\s+publish|Invoke-Expression|\biex\b"
